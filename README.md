@@ -104,6 +104,30 @@ mvn checkstyle:check && mvn clean verify
 
 После тестов отчёт о покрытии доступен в `target/site/jacoco/index.html`.
 
+## Docker и публикация образа
+
+Образ собирается с помощью multistage Dockerfile: Maven используется только на
+этапе сборки, а финальный образ содержит JRE 17 и готовый JAR.
+
+Локальная сборка и запуск:
+
+```bash
+docker build -t url-shortener-service:local .
+docker run --rm -it url-shortener-service:local
+```
+
+Workflow `.github/workflows/ci.yml` автоматически получает исходный код,
+выполняет `mvn clean verify`, собирает образ и публикует его в GitHub
+Container Registry (`ghcr.io/<владелец>/<репозиторий>`):
+
+- pull request в `main` — проверка Maven и сборка образа без публикации;
+- push в `main` — теги `main` и короткий SHA коммита;
+- push числового тега версии вида `1.0.0` — тег релиза и короткий SHA коммита.
+
+Для публикации используется встроенный `GITHUB_TOKEN`; у workflow заданы
+разрешения `packages: write`. После первого push пакет при необходимости нужно
+сделать публичным в настройках GitHub Packages.
+
 Тесты расположены в `src/test/java`:
 
 - `ShortLinkTest` — unit-тесты модели ссылки;
