@@ -1,0 +1,5 @@
+.git
+.github
+target
+*.md
+dependency-reduced-pom.xml
