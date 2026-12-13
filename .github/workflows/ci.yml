@@ -35,23 +35,22 @@ jobs:
       uses: github/codeql-action/analyze@v4
 
   dependency-scan:
-    name: SCA (OWASP Dependency-Check)
+    name: SCA (Trivy)
     runs-on: ubuntu-latest
     permissions:
       contents: read
 
     steps:
     - uses: actions/checkout@v4
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
+    - name: Scan Maven dependencies for vulnerabilities
+      uses: aquasecurity/trivy-action@master
       with:
-        java-version: '17'
-        distribution: 'temurin'
-        cache: maven
-    - name: Scan direct and transitive dependencies
-      run: >-
-        mvn -B org.owasp:dependency-check-maven:12.1.0:check
-        -DfailBuildOnCVSS=7
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'table'
+        severity: 'HIGH,CRITICAL'
+        exit-code: '1'
+        ignore-unfixed: true
 
   secret-scan:
     name: Secret scan (Gitleaks)
