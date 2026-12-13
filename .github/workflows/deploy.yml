@@ -32,18 +32,32 @@ jobs:
     environment: production
     env:
       REGISTRY: ghcr.io
-      DEPLOY_IMAGE: ghcr.io/${{ github.repository }}:${{ github.event_name == 'workflow_dispatch' && inputs.image_tag || format('sha-{0}', github.event.workflow_run.head_sha) }}
       REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
       REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
 
     steps:
       - uses: actions/checkout@v4
 
+      - name: Resolve published image reference
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_TAG: ${{ inputs.image_tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="sha-$(echo "$HEAD_SHA" | cut -c1-7)"
+          fi
+          echo "DEPLOY_IMAGE=ghcr.io/${{ github.repository }}:${tag}" >> "$GITHUB_ENV"
+
       - name: Install Ansible
         run: python3 -m pip install --user --upgrade ansible-core
 
       - name: Add Ansible to PATH
-        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Ansible
+        run: ansible-playbook --version
 
       - name: Configure SSH agent
         uses: webfactory/ssh-agent@v0.9.1
