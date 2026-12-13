@@ -116,17 +116,16 @@ docker build -t url-shortener-service:local .
 docker run --rm -it url-shortener-service:local
 ```
 
+Запуск образа из registry:
+
+```bash
+docker pull ghcr.io/mikhailrezchikov/url-shortener-service:<release-version>
+docker run --rm -it ghcr.io/mikhailrezchikov/url-shortener-service:<release-version>
+```
+
 Workflow `.github/workflows/ci.yml` автоматически получает исходный код,
 выполняет `mvn clean verify`, собирает образ и публикует его в GitHub
 Container Registry (`ghcr.io/<владелец>/<репозиторий>`):
-
-- pull request в `main` — проверка Maven и сборка образа без публикации;
-- push в `main` — теги `main` и короткий SHA коммита;
-- push числового тега версии вида `1.0.0` — тег релиза и короткий SHA коммита.
-
-Для публикации используется встроенный `GITHUB_TOKEN`; у workflow заданы
-разрешения `packages: write`. После первого push пакет при необходимости нужно
-сделать публичным в настройках GitHub Packages.
 
 Тесты расположены в `src/test/java`:
 
