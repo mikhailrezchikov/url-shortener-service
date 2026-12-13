@@ -41,7 +41,8 @@
 2. Мои ссылки
 3. Перейти по короткой ссылке
 4. Удалить короткую ссылку
-5. Сменить пользователя
+5. Изменить параметры ссылки
+6. Сменить пользователя
 0. Выход
 Выберите действие: 1
 Введите исходный URL: https://example.com/page
@@ -125,15 +126,19 @@ docker run --rm -it ghcr.io/mikhailrezchikov/url-shortener-service:<release-vers
 
 Workflow `.github/workflows/ci.yml` автоматически получает исходный код,
 выполняет `mvn clean verify`, собирает образ и публикует его в GitHub
-Container Registry (`ghcr.io/<владелец>/<репозиторий>`):
+Container Registry (`ghcr.io/<владелец>/<репозиторий>`) с тегами `main`,
+`sha-<короткий SHA>` и `ref`-тегами.
 
 ## Деплой на Multipass через Ansible
 
 Деплой описан в `ansible/deploy.yml`. Он запускается отдельным workflow
 `.github/workflows/deploy.yml` только после успешного CI-пайплайна из `main`
-либо вручную. Playbook устанавливает Docker при первом запуске, подтягивает
+либо вручную. Playbook устанавливает Docker, если его ещё нет, подтягивает
 опубликованный образ и пересоздаёт контейнер только если изменился image ID.
 Повторный запуск с тем же тегом ничего не пересоздаёт.
+
+VM должна иметь доступ к `ghcr.io` (и к репозиториям Ubuntu при установке
+Docker), иначе `docker pull`/`apt` завершатся ошибкой.
 
 Multipass VM на локальном компьютере недоступна GitHub-hosted runner. Поэтому
 на машине-хосте Multipass нужно зарегистрировать GitHub **self-hosted runner**
@@ -149,15 +154,17 @@ Multipass VM на локальном компьютере недоступна G
    ```
 
 2. В настройках репозитория GitHub добавьте secrets (или secrets окружения
-   `production`): `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_PRIVATE_KEY`,
-   `REGISTRY_USERNAME`, `REGISTRY_TOKEN`. Последний — PAT с минимальным правом
-   `read:packages` для чтения приватного образа GHCR. Не коммитьте фактический
-   inventory или ключ; в репозитории оставлен только
-   `ansible/inventory.ini.example`.
+   `production`): `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_PRIVATE_KEY`.
+   `REGISTRY_USERNAME` и `REGISTRY_TOKEN` нужны только если пакет GHCR
+   приватный; токен — PAT с минимальным правом `read:packages`. Для публичного
+   образа эти два секрета можно не задавать — `docker login` будет пропущен.
+   Workflow сам создаёт временный `ansible/inventory.ini` из этих секретов и
+   удаляет его после деплоя, поэтому коммитить inventory или ключ не нужно.
 
 3. Зарегистрируйте self-hosted runner на хосте Multipass и дайте ему label
-   `deploy`. На этом компьютере требуются `python3`, `pip` и доступ по SSH к
-   VM. Приватный ключ runner получает лишь на время job из GitHub Secrets.
+   `deploy`. На этом компьютере требуются `git`, `python3`, `pip` и доступ по
+   SSH к VM. Приватный ключ runner получает лишь на время job из GitHub
+   Secrets.
 
 4. После push в `main` CI публикует образ с тегом `sha-<короткий SHA>`, а
    deploy workflow разворачивает именно этот неизменяемый тег. Для ручного
@@ -176,11 +183,15 @@ ssh ubuntu@<VM_IP> 'sudo docker ps --filter name=url-shortener-service'
 ssh -t ubuntu@<VM_IP> 'sudo docker attach url-shortener-service'
 ```
 
+Пункт меню «Перейти по короткой ссылке» на headless-VM браузер не откроет:
+приложение выведет сообщение, что открытие браузера не поддерживается.
+
 Тесты расположены в `src/test/java`:
 
 - `ShortLinkTest` — unit-тесты модели ссылки;
 - `LinkServiceTest` — unit-тесты сервиса;
-- `LinkServiceIntegrationTest` — сценарии полного жизненного цикла ссылки.
+- `LinkServiceIntegrationTest` — сценарии полного жизненного цикла ссылки;
+- `E2ETests` — сквозные тесты консольного сценария (создание, просмотр, выход).
 
 Те же проверки выполняются в CI (`.github/workflows/ci.yml`) при push и pull request в `main`.
 
