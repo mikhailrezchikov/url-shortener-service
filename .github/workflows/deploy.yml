@@ -1,0 +1,66 @@
+name: Deploy published image
+
+on:
+  workflow_run:
+    workflows: ["Java CI with Maven"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Published GHCR image tag to deploy (for example, sha-abc1234)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: url-shortener-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Multipass VM
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    # This runner must be installed on the machine that can reach the Multipass VM.
+    # The application itself runs on the separate Ubuntu VM.
+    runs-on: [self-hosted, deploy]
+    environment: production
+    env:
+      REGISTRY: ghcr.io
+      DEPLOY_IMAGE: ghcr.io/${{ github.repository }}:${{ github.event_name == 'workflow_dispatch' && inputs.image_tag || format('sha-{0}', github.event.workflow_run.head_sha) }}
+      REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ansible
+        run: python3 -m pip install --user --upgrade ansible-core
+
+      - name: Add Ansible to PATH
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configure SSH agent
+        uses: webfactory/ssh-agent@v0.9.1
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+
+      - name: Create temporary Ansible inventory
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          umask 077
+          printf '[url_shortener]\n%s ansible_user=%s\n' "$DEPLOY_HOST" "$DEPLOY_USER" > ansible/inventory.ini
+
+      - name: Deploy the published image with Ansible
+        run: ansible-playbook -i ansible/inventory.ini ansible/deploy.yml
+
+      - name: Remove temporary inventory
+        if: always()
+        run: rm -f ansible/inventory.ini

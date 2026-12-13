@@ -127,6 +127,55 @@ Workflow `.github/workflows/ci.yml` автоматически получает 
 выполняет `mvn clean verify`, собирает образ и публикует его в GitHub
 Container Registry (`ghcr.io/<владелец>/<репозиторий>`):
 
+## Деплой на Multipass через Ansible
+
+Деплой описан в `ansible/deploy.yml`. Он запускается отдельным workflow
+`.github/workflows/deploy.yml` только после успешного CI-пайплайна из `main`
+либо вручную. Playbook устанавливает Docker при первом запуске, подтягивает
+опубликованный образ и пересоздаёт контейнер только если изменился image ID.
+Повторный запуск с тем же тегом ничего не пересоздаёт.
+
+Multipass VM на локальном компьютере недоступна GitHub-hosted runner. Поэтому
+на машине-хосте Multipass нужно зарегистрировать GitHub **self-hosted runner**
+с label `deploy`; runner по SSH подключается к отдельной Ubuntu VM, а контейнер
+запускается в этой VM. Runner и VM не должны быть одной системой.
+
+1. Создайте и запустите VM, затем определите её IP и проверьте SSH:
+
+   ```bash
+   multipass launch --name url-shortener
+   multipass info url-shortener
+   ssh ubuntu@<VM_IP>
+   ```
+
+2. В настройках репозитория GitHub добавьте secrets (или secrets окружения
+   `production`): `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_PRIVATE_KEY`,
+   `REGISTRY_USERNAME`, `REGISTRY_TOKEN`. Последний — PAT с минимальным правом
+   `read:packages` для чтения приватного образа GHCR. Не коммитьте фактический
+   inventory или ключ; в репозитории оставлен только
+   `ansible/inventory.ini.example`.
+
+3. Зарегистрируйте self-hosted runner на хосте Multipass и дайте ему label
+   `deploy`. На этом компьютере требуются `python3`, `pip` и доступ по SSH к
+   VM. Приватный ключ runner получает лишь на время job из GitHub Secrets.
+
+4. После push в `main` CI публикует образ с тегом `sha-<короткий SHA>`, а
+   deploy workflow разворачивает именно этот неизменяемый тег. Для ручного
+   запуска передайте такой тег в поле `image_tag`.
+
+Проверка после деплоя выполняется на VM:
+
+```bash
+ssh ubuntu@<VM_IP> 'sudo docker ps --filter name=url-shortener-service'
+```
+
+Это консольное приложение, поэтому для интерактивного сеанса подключитесь к
+контейнеру на VM:
+
+```bash
+ssh -t ubuntu@<VM_IP> 'sudo docker attach url-shortener-service'
+```
+
 Тесты расположены в `src/test/java`:
 
 - `ShortLinkTest` — unit-тесты модели ссылки;
