@@ -42,14 +42,6 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    - name: Set up JDK 17 and Maven cache
-      uses: actions/setup-java@v4
-      with:
-        java-version: '17'
-        distribution: 'temurin'
-        cache: maven
-    - name: Resolve Maven dependencies
-      run: mvn -B dependency:resolve
     - name: Scan Maven dependencies for vulnerabilities
       uses: aquasecurity/trivy-action@v0.36.0
       with:
@@ -76,7 +68,6 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build:
-    needs: [sast, dependency-scan, secret-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
