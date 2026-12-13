@@ -68,6 +68,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build:
+    needs: [sast, dependency-scan, secret-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
